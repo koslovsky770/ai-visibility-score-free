@@ -63,15 +63,21 @@ async function slidingWindowCheck(key: string, limit: number, windowSeconds: num
   const client = getRedis();
   if (!client) return true;
 
-  const now = Date.now();
-  const windowStart = now - windowSeconds * 1000;
-  await client.zremrangebyscore(key, 0, windowStart);
-  const count = await client.zcard(key);
-  if (count >= limit) return false;
+  // Fail open: a Redis outage must never take the whole app down.
+  try {
+    const now = Date.now();
+    const windowStart = now - windowSeconds * 1000;
+    await client.zremrangebyscore(key, 0, windowStart);
+    const count = await client.zcard(key);
+    if (count >= limit) return false;
 
-  await client.zadd(key, { score: now, member: `${now}-${Math.random().toString(36).slice(2)}` });
-  await client.expire(key, windowSeconds);
-  return true;
+    await client.zadd(key, { score: now, member: `${now}-${Math.random().toString(36).slice(2)}` });
+    await client.expire(key, windowSeconds);
+    return true;
+  } catch (err) {
+    console.error("Redis quota check failed — allowing request", err);
+    return true;
+  }
 }
 
 export async function checkEmailQuota(email: string): Promise<QuotaResult> {

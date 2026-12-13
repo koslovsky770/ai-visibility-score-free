@@ -21,7 +21,19 @@ function getClientIp(req: NextRequest): string {
   return req.headers.get("x-real-ip") ?? "unknown";
 }
 
+// Crawl + LLM analysis can exceed the default serverless timeout.
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
+  try {
+    return await handle(req);
+  } catch (err) {
+    console.error("Unhandled error in /api/analyze", err);
+    return NextResponse.json({ error: "אירעה שגיאה בלתי צפויה. נסו שוב בעוד רגע." }, { status: 500 });
+  }
+}
+
+async function handle(req: NextRequest) {
   let body: unknown;
   try {
     body = await req.json();
