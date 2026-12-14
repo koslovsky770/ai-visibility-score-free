@@ -66,7 +66,20 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, marketingConsent: consent }),
       });
-      const data = await res.json();
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        console.error("Non-JSON response from /api/analyze", res.status, res.statusText);
+        setView({
+          status: "error",
+          message:
+            res.status === 504 || res.status === 408
+              ? "הבדיקה ארכה זמן רב מדי. נסו שוב."
+              : `השרת החזיר תגובה לא תקינה (קוד ${res.status}). נסו שוב בעוד רגע.`,
+        });
+        return;
+      }
 
       if (!res.ok) {
         setView({ status: "error", message: data.error ?? "אירעה שגיאה. נסו שוב." });
@@ -81,8 +94,10 @@ export default function Home() {
       track("business_detected", { unclearCount: report.businessSnapshot.unclear.length });
       track("audit_completed", { score: report.totalScore });
       setView({ status: "report", report });
-    } catch {
-      setView({ status: "error", message: "אירעה שגיאת תקשורת. בדקו את החיבור ונסו שוב." });
+    } catch (err) {
+      console.error("Analyze request failed", err);
+      const detail = err instanceof Error ? ` (${err.name}: ${err.message})` : "";
+      setView({ status: "error", message: `אירעה שגיאת תקשורת. בדקו את החיבור ונסו שוב.${detail}` });
     }
   }
 
