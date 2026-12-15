@@ -42,7 +42,10 @@ function getRedis(): Redis | null {
     redisClient = null;
     return null;
   }
-  redisClient = new Redis({ url, token });
+  // retry: no automatic retries - a dead/unreachable database must fail in
+  // milliseconds, not burn ~4s per call (that added ~20s per check and pushed
+  // requests past the 60s function limit).
+  redisClient = new Redis({ url, token, retry: { retries: 0 } });
   return redisClient;
 }
 
@@ -59,22 +62,43 @@ export function extractDomain(url: string): string {
   }
 }
 
+// After a failed Redis call, skip Redis entirely for a short while so a
+// broken database costs the user nothing instead of a delay on every step.
+let redisDownUntil = 0;
+const REDIS_TIMEOUT_MS = 1500;
+
+function redisAvailable(): boolean {
+  return Date.now() >= redisDownUntil;
+}
+
+function markRedisDown(): void {
+  redisDownUntil = Date.now() + 60_000;
+}
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error("Redis timeout")), REDIS_TIMEOUT_MS)),
+  ]);
+}
+
 async function slidingWindowCheck(key: string, limit: number, windowSeconds: number): Promise<boolean> {
   const client = getRedis();
-  if (!client) return true;
+  if (!client || !redisAvailable()) return true;
 
   // Fail open: a Redis outage must never take the whole app down.
   try {
     const now = Date.now();
     const windowStart = now - windowSeconds * 1000;
-    await client.zremrangebyscore(key, 0, windowStart);
-    const count = await client.zcard(key);
+    await withTimeout(client.zremrangebyscore(key, 0, windowStart));
+    const count = await withTimeout(client.zcard(key));
     if (count >= limit) return false;
 
-    await client.zadd(key, { score: now, member: `${now}-${Math.random().toString(36).slice(2)}` });
-    await client.expire(key, windowSeconds);
+    await withTimeout(client.zadd(key, { score: now, member: `${now}-${Math.random().toString(36).slice(2)}` }));
+    await withTimeout(client.expire(key, windowSeconds));
     return true;
   } catch (err) {
+    markRedisDown();
     console.error("Redis quota check failed — allowing request", err);
     return true;
   }
@@ -105,15 +129,16 @@ export async function checkIpQuota(ip: string): Promise<QuotaResult> {
 // instead of still being served — changing CACHE_TTL_SECONDS only affects
 // new writes, not ones already sitting in Redis with the old expiry.
 function cacheKey(url: string): string {
-  return `cache:report:v2:${extractDomain(url)}`;
+  return `cache:report:v3:${extractDomain(url)}`;
 }
 
 export async function getCachedReport(url: string): Promise<FreeAnalysisReport | null> {
   const client = getRedis();
-  if (!client) return null;
+  if (!client || !redisAvailable()) return null;
   try {
-    return await client.get<FreeAnalysisReport>(cacheKey(url));
+    return await withTimeout(client.get<FreeAnalysisReport>(cacheKey(url)));
   } catch (err) {
+    markRedisDown();
     console.error("Failed to read cached report", err);
     return null;
   }
@@ -121,10 +146,11 @@ export async function getCachedReport(url: string): Promise<FreeAnalysisReport |
 
 export async function setCachedReport(url: string, report: FreeAnalysisReport): Promise<void> {
   const client = getRedis();
-  if (!client) return;
+  if (!client || !redisAvailable()) return;
   try {
-    await client.set(cacheKey(url), report, { ex: CACHE_TTL_SECONDS });
+    await withTimeout(client.set(cacheKey(url), report, { ex: CACHE_TTL_SECONDS }));
   } catch (err) {
+    markRedisDown();
     console.error("Failed to write cached report", err);
   }
 }
