@@ -22,7 +22,7 @@ function getClientIp(req: NextRequest): string {
 }
 
 // Crawl + LLM analysis can exceed the default serverless timeout.
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
   try {
@@ -101,6 +101,7 @@ async function handle(req: NextRequest) {
     return NextResponse.json({ report });
   }
 
+  const t0 = Date.now();
   let snapshot;
   try {
     snapshot = await buildHomepageSnapshot(url, { name: businessName, field, region });
@@ -109,6 +110,7 @@ async function handle(req: NextRequest) {
     return NextResponse.json({ error: "אירעה שגיאה בסריקת האתר. נסו שוב מאוחר יותר." }, { status: 500 });
   }
 
+  console.log("TIMING crawl_ms", Date.now() - t0);
   if (snapshot.crawlFailed) {
     return NextResponse.json(
       {
@@ -146,6 +148,7 @@ async function handle(req: NextRequest) {
   }
 
   const ruleResults = runFreeRuleEngine(snapshot);
+  console.log("TIMING total_before_report_ms", Date.now() - t0);
   const report = aggregateFreeReport(snapshot, ruleResults, llmResults, businessSnapshot);
   const estimatedCostUsd = logCost({ url, model: FREE_LLM_MODEL, usage, cached: false });
 
