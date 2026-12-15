@@ -1,18 +1,23 @@
 import { Redis } from "@upstash/redis";
 import type { FreeAnalysisReport } from "./types";
 
-// TEMPORARILY raised (EMAIL/DOMAIN from 2, IP from 5) and cache TTL
-// shortened (from 48h) so Odelya can test a fix-then-recheck workflow
-// without self-blocking or getting a stale cached result. Revert all four
-// to their real values once she confirms the app is working correctly
-// end-to-end.
-const EMAIL_LIMIT = 50;
-const EMAIL_WINDOW_SECONDS = 30 * 24 * 60 * 60;
-const DOMAIN_LIMIT = 50;
-const DOMAIN_WINDOW_SECONDS = 30 * 24 * 60 * 60;
-const IP_LIMIT = 50;
-const IP_WINDOW_SECONDS = 24 * 60 * 60;
-const CACHE_TTL_SECONDS = 60;
+// Usage limits for the free check (all windows 48h unless noted):
+// - per email: 3 checks (e.g. site, re-check after fixes, one more site)
+// - per domain: 2 checks (before and after fixing)
+// - per IP: 4 checks
+// - global: 100 checks per 24h, a cost ceiling for the whole free tool
+// A result is cached for only 10 minutes (stops double-click duplicates);
+// every later check is a fresh scan, so a re-check after fixes shows the
+// real new score.
+const EMAIL_LIMIT = 3;
+const EMAIL_WINDOW_SECONDS = 48 * 60 * 60;
+const DOMAIN_LIMIT = 2;
+const DOMAIN_WINDOW_SECONDS = 48 * 60 * 60;
+const IP_LIMIT = 4;
+const IP_WINDOW_SECONDS = 48 * 60 * 60;
+const GLOBAL_LIMIT = 100;
+const GLOBAL_WINDOW_SECONDS = 24 * 60 * 60;
+const CACHE_TTL_SECONDS = 10 * 60;
 
 export interface QuotaResult {
   allowed: boolean;
@@ -108,7 +113,7 @@ export async function checkEmailQuota(email: string): Promise<QuotaResult> {
   const allowed = await slidingWindowCheck(`quota:email:${normalizeEmail(email)}`, EMAIL_LIMIT, EMAIL_WINDOW_SECONDS);
   return allowed
     ? { allowed }
-    : { allowed, message: `כתובת האימייל הזו כבר ניצלה את ${EMAIL_LIMIT} הבדיקות החינמיות ב-30 הימים האחרונים.` };
+    : { allowed, message: `כתובת האימייל הזו כבר ניצלה את ${EMAIL_LIMIT} הבדיקות החינמיות ב-48 השעות האחרונות.` };
 }
 
 export async function checkDomainQuota(url: string): Promise<QuotaResult> {
@@ -116,12 +121,17 @@ export async function checkDomainQuota(url: string): Promise<QuotaResult> {
   const allowed = await slidingWindowCheck(`quota:domain:${domain}`, DOMAIN_LIMIT, DOMAIN_WINDOW_SECONDS);
   return allowed
     ? { allowed }
-    : { allowed, message: `האתר ${domain} כבר נבדק ${DOMAIN_LIMIT} פעמים ב-30 הימים האחרונים במסגרת הבדיקה החינמית.` };
+    : { allowed, message: `האתר ${domain} כבר נבדק ${DOMAIN_LIMIT} פעמים ב-48 השעות האחרונות במסגרת הבדיקה החינמית (בדיקה לפני התיקונים ובדיקה אחריהם).` };
+}
+
+export async function checkGlobalQuota(): Promise<QuotaResult> {
+  const allowed = await slidingWindowCheck("quota:global", GLOBAL_LIMIT, GLOBAL_WINDOW_SECONDS);
+  return allowed ? { allowed } : { allowed, message: "הבדיקה החינמית עמוסה כרגע. נסו שוב מחר." };
 }
 
 export async function checkIpQuota(ip: string): Promise<QuotaResult> {
   const allowed = await slidingWindowCheck(`quota:ip:${ip}`, IP_LIMIT, IP_WINDOW_SECONDS);
-  return allowed ? { allowed } : { allowed, message: "בוצעו יותר מדי בדיקות מהרשת שלך היום. נסו שוב מחר." };
+  return allowed ? { allowed } : { allowed, message: "בוצעו יותר מדי בדיקות מהרשת שלך. נסו שוב בעוד יומיים." };
 }
 
 // "v2" bumps the key namespace so stale entries written under the old 48h
@@ -129,7 +139,7 @@ export async function checkIpQuota(ip: string): Promise<QuotaResult> {
 // instead of still being served — changing CACHE_TTL_SECONDS only affects
 // new writes, not ones already sitting in Redis with the old expiry.
 function cacheKey(url: string): string {
-  return `cache:report:v3:${extractDomain(url)}`;
+  return `cache:report:v4:${extractDomain(url)}`;
 }
 
 export async function getCachedReport(url: string): Promise<FreeAnalysisReport | null> {

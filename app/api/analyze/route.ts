@@ -9,6 +9,7 @@ import {
   checkEmailQuota,
   checkDomainQuota,
   checkIpQuota,
+  checkGlobalQuota,
   getCachedReport,
   setCachedReport,
 } from "@/lib/rateLimitAndCache";
@@ -65,6 +66,10 @@ async function handle(req: NextRequest) {
   // Server-side usage limits — must run before any expensive work, and
   // can't be bypassed from the client. See lib/rateLimitAndCache.ts.
   const ip = getClientIp(req);
+  const globalQuota = await checkGlobalQuota();
+  if (!globalQuota.allowed) {
+    return NextResponse.json({ error: globalQuota.message }, { status: 429 });
+  }
   const ipQuota = await checkIpQuota(ip);
   if (!ipQuota.allowed) {
     return NextResponse.json({ error: ipQuota.message }, { status: 429 });
