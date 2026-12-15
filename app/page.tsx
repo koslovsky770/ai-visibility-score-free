@@ -4,6 +4,9 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { FreeAnalysisReport } from "@/lib/types";
 import { track } from "@/lib/analytics";
+import BrandDot from "@/components/BrandDot";
+import Reveal from "@/components/Reveal";
+import FloatingCta from "@/components/FloatingCta";
 import ScanningLoader from "@/components/ScanningLoader";
 import ScoreHeader from "@/components/ScoreHeader";
 import BusinessSnapshot from "@/components/BusinessSnapshot";
@@ -109,53 +112,131 @@ export default function Home() {
     setView({ status: "form" });
   }
 
+  function goToForm() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   return (
-    <main className="relative mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:py-14">
+    <main className="relative mx-auto w-full flex-1 overflow-x-clip px-4 pb-8">
       {view.status !== "report" && <BackgroundGlow />}
+      {view.status !== "report" && <Ticker />}
       {view.status !== "report" && <TopBar />}
 
       {view.status === "form" && formStep === "url" && (
         <div>
-          <div className="mx-auto max-w-2xl">
-            <Hero />
-            <EngineRow />
-          </div>
-
-          <div className="mx-auto max-w-lg">
-            <ValuePropsCard />
-
-            <form onSubmit={handleUrlStepSubmit} className={`${CARD_CLASS} space-y-5 bg-white p-7 sm:p-8`}>
-              <UrlField
-                value={form.url}
-                onChange={(v) => {
-                  setForm((f) => ({ ...f, url: v }));
-                  if (urlError) setUrlError(null);
-                }}
-                error={urlError}
-              />
-              <button
-                type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-[linear-gradient(90deg,#2F67FF_0%,#6D37FF_100%)] py-4 text-base font-bold text-white shadow-[0_9px_22px_rgba(83,76,255,0.25)] transition hover:opacity-95"
-              >
-                בדקו איך ה-AI רואה את העסק שלי
-                <IconArrowLeft className="h-4 w-4" />
-              </button>
-              <p className="text-center text-lg leading-relaxed text-slate-400">
-                הבדיקה החינמית מנתחת את דף הבית – נקודת הכניסה המרכזית שדרכה מנועי AI מתחילים להבין
-                את העסק, ומספקת גם הצעות ראשוניות לשיפור ללא עלות.
+          {/* ---------- Hero: headline + form on the first screen ---------- */}
+          <section className="mx-auto grid max-w-5xl items-center gap-6 pt-2 pb-10 sm:pt-6 lg:grid-cols-[1.35fr_1fr] lg:gap-4 lg:pb-16">
+            <div className="text-center lg:text-right">
+              <h1 className="text-[2.6rem] font-extrabold leading-[1.05] tracking-tight text-[#0F172A] sm:text-6xl lg:text-7xl">
+                האם ה-AI מבין
+                <br />
+                את העסק שלך?
+                <BrandDot className="mr-3 inline-block h-4 w-4 sm:h-5 sm:w-5" />
+                <span className="mt-2 block bg-[linear-gradient(90deg,#3563FF_0%,#6D4CFF_100%)] bg-clip-text text-transparent">
+                  מספיק כדי להמליץ עליו
+                </span>
+              </h1>
+              <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-[#475569] sm:text-xl lg:mx-0">
+                יותר ויותר לקוחות מחפשים עסקים דרך ChatGPT, Gemini ומנועי AI. בדקו תוך כדקה מה הם
+                מבינים על העסק שלכם.
               </p>
-            </form>
 
-            <TrustBadges />
-          </div>
+              <form
+                onSubmit={handleUrlStepSubmit}
+                className="mx-auto mt-8 max-w-xl lg:mx-0"
+                aria-label="בדיקת אתר"
+              >
+                <div
+                  className={`flex flex-col gap-2 rounded-[28px] border bg-white p-2 shadow-[0_18px_50px_rgba(60,70,200,0.16)] sm:flex-row sm:items-center sm:rounded-full ${
+                    urlError ? "border-rose-300" : "border-[#E3E8F6]"
+                  }`}
+                >
+                  <div className="relative flex-1">
+                    <IconLink className="pointer-events-none absolute top-1/2 right-5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      required
+                      dir="ltr"
+                      aria-label="כתובת האתר שלך"
+                      value={form.url}
+                      onChange={(e) => {
+                        setForm((f) => ({ ...f, url: e.target.value }));
+                        if (urlError) setUrlError(null);
+                      }}
+                      placeholder="https://example.co.il"
+                      className="h-14 w-full rounded-full bg-transparent pr-12 pl-5 text-left text-lg text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="group flex h-14 shrink-0 items-center justify-center gap-2.5 rounded-full bg-[linear-gradient(90deg,#2F67FF_0%,#6D37FF_100%)] px-8 text-base font-bold text-white shadow-[0_9px_22px_rgba(83,76,255,0.3)] transition hover:brightness-110"
+                  >
+                    בדקו את האתר
+                    <IconArrowLeft className="h-4 w-4 transition group-hover:-translate-x-1" />
+                  </button>
+                </div>
+                {urlError ? (
+                  <p className="mt-3 text-sm text-rose-600">{urlError}</p>
+                ) : (
+                  <p className="mt-3 text-sm text-slate-400">
+                    בדיקה חינמית של דף הבית · תוצאה תוך כדקה
+                  </p>
+                )}
+              </form>
+
+              <div className="mt-8 flex items-center justify-center gap-4 lg:justify-start">
+                <EngineRow />
+              </div>
+            </div>
+
+            <div className="order-first flex justify-center lg:order-none lg:justify-start">
+              <Mascot />
+            </div>
+          </section>
+
+          {/* ---------- What you get ---------- */}
+          <section className="mx-auto max-w-4xl py-10 sm:py-16">
+            <Reveal>
+              <p className="mb-10 text-center text-2xl font-bold text-slate-700 sm:text-3xl">
+                בבדיקה תקבלו
+                <BrandDot className="mr-2 inline-block h-2.5 w-2.5" />
+              </p>
+            </Reveal>
+            <ValueProps />
+          </section>
+
+          <section className="mx-auto max-w-3xl py-10 text-center sm:py-16">
+            <Reveal>
+              <p className="text-3xl font-extrabold leading-tight text-[#0F172A] sm:text-5xl">
+                ה-AI כבר מדבר עם הלקוחות שלכם.
+              </p>
+            </Reveal>
+            <Reveal delayMs={150}>
+              <p className="mt-4 text-3xl font-extrabold leading-tight text-[#6D4CFF] sm:text-5xl">
+                השאלה היא מה הוא אומר עליכם.
+              </p>
+            </Reveal>
+            <Reveal delayMs={300}>
+              <button
+                type="button"
+                onClick={goToForm}
+                className="mt-10 inline-flex h-14 items-center gap-3 rounded-full bg-[#0F172A] px-9 text-base font-bold text-white shadow-[0_12px_30px_rgba(15,23,42,0.25)] transition hover:bg-[#1e293b]"
+              >
+                לבדיקה החינמית
+                <BrandDot className="h-2.5 w-2.5" />
+              </button>
+            </Reveal>
+          </section>
+
+          <FloatingCta label="בדקו את האתר שלי" onClick={goToForm} />
         </div>
       )}
 
       {view.status === "form" && formStep === "contact" && (
-        <div className="mx-auto max-w-md">
+        <div className="mx-auto max-w-md pt-4">
           <form
             onSubmit={handleSubmit}
-            className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            className="space-y-4 rounded-[28px] border border-[#E6EAF2] bg-white p-7 shadow-[0_18px_50px_rgba(60,70,200,0.12)]"
           >
             <button
               type="button"
@@ -164,10 +245,13 @@ export default function Home() {
             >
               ← חזרה
             </button>
-            <p className="truncate rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
+            <p className="truncate rounded-full bg-[#F4F6FD] px-4 py-2 text-sm text-slate-500">
               בודקים את: <span className="font-medium text-slate-700">{form.url}</span>
             </p>
-            <h2 className="text-lg font-bold text-slate-800">לאן לשלוח את תוצאות הבדיקה?</h2>
+            <h2 className="text-2xl font-extrabold text-slate-900">
+              לאן לשלוח את התוצאות?
+              <BrandDot className="mr-2 inline-block h-2.5 w-2.5" />
+            </h2>
             <Field
               label="שם מלא"
               required
@@ -194,7 +278,7 @@ export default function Home() {
             </label>
             <button
               type="submit"
-              className="w-full rounded-xl bg-indigo-600 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-indigo-700"
+              className="h-14 w-full rounded-full bg-[linear-gradient(90deg,#2F67FF_0%,#6D37FF_100%)] text-base font-bold text-white shadow-[0_9px_22px_rgba(83,76,255,0.3)] transition hover:brightness-110"
             >
               קבלו את תוצאות הבדיקה
             </button>
@@ -202,10 +286,14 @@ export default function Home() {
         </div>
       )}
 
-      {view.status === "loading" && <ScanningLoader />}
+      {view.status === "loading" && (
+        <div className="mx-auto max-w-2xl">
+          <ScanningLoader />
+        </div>
+      )}
 
       {view.status === "error" && (
-        <div className="space-y-4 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+        <div className="mx-auto max-w-2xl space-y-4 rounded-[28px] border border-rose-200 bg-rose-50 p-8 text-center">
           <p className="font-semibold text-rose-800">{view.message}</p>
           {view.warnings && view.warnings.length > 1 && (
             <ul className="text-sm text-rose-600">
@@ -220,7 +308,7 @@ export default function Home() {
               setFormStep("url");
               setView({ status: "form" });
             }}
-            className="rounded-full bg-rose-600 px-5 py-2 font-medium text-white hover:bg-rose-700"
+            className="rounded-full bg-rose-600 px-6 py-2.5 font-medium text-white hover:bg-rose-700"
           >
             נסו שוב
           </button>
@@ -228,11 +316,11 @@ export default function Home() {
       )}
 
       {view.status === "report" && (
-        <div className="space-y-8">
+        <div className="mx-auto max-w-3xl space-y-8 pt-8 sm:pt-14">
           <ScoreHeader report={view.report} />
 
           {view.report.crawlWarnings.length > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
               <p className="font-semibold">שימו לב:</p>
               <ul className="mt-1 list-inside list-disc space-y-1">
                 {view.report.crawlWarnings.map((w, i) => (
@@ -242,20 +330,30 @@ export default function Home() {
             </div>
           )}
 
-          <BusinessSnapshot snapshot={view.report.businessSnapshot} />
+          <Reveal>
+            <BusinessSnapshot snapshot={view.report.businessSnapshot} />
+          </Reveal>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            {view.report.categories.map((cat) => (
-              <CategoryCard key={cat.category} category={cat} />
+            {view.report.categories.map((cat, i) => (
+              <Reveal key={cat.category} delayMs={(i % 2) * 120}>
+                <CategoryCard category={cat} />
+              </Reveal>
             ))}
           </div>
 
-          <FindingsList whatWorks={view.report.whatWorks} whatIsMissing={view.report.whatIsMissing} />
-          <SiteMapSummary siteMap={view.report.siteMap} />
-          <FullAuditUpsell
-            missingCount={view.report.whatIsMissing.length}
-            onCtaClick={() => track("full_report_cta_clicked")}
-          />
+          <Reveal>
+            <FindingsList whatWorks={view.report.whatWorks} whatIsMissing={view.report.whatIsMissing} />
+          </Reveal>
+          <Reveal>
+            <SiteMapSummary siteMap={view.report.siteMap} />
+          </Reveal>
+          <Reveal>
+            <FullAuditUpsell
+              missingCount={view.report.whatIsMissing.length}
+              onCtaClick={() => track("full_report_cta_clicked")}
+            />
+          </Reveal>
 
           <div className="text-center">
             <button type="button" onClick={resetAll} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
@@ -265,12 +363,20 @@ export default function Home() {
         </div>
       )}
 
-      <footer className="mt-10 pb-4 text-center">
+      <footer className="mt-10 space-y-2 pb-4 text-center">
+        <a
+          href="https://odesign.co.il/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block text-sm text-[#667085] hover:text-[#5266E8] hover:underline"
+        >
+          פותח על ידי Odesign - אסטרטגיה, שיווק ודיגיטל
+        </a>
         <a
           href={PRIVACY_POLICY_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sm text-[#667085] hover:text-[#5266E8] hover:underline"
+          className="block text-sm text-[#667085] hover:text-[#5266E8] hover:underline"
         >
           מדיניות פרטיות
         </a>
@@ -282,64 +388,61 @@ export default function Home() {
 const PRIVACY_POLICY_URL =
   "https://odesign.co.il/%D7%9E%D7%93%D7%99%D7%A0%D7%99%D7%95%D7%AA-%D7%A4%D7%A8%D7%98%D7%99%D7%95%D7%AA-%D7%90%D7%95%D7%93%D7%99%D7%96%D7%99%D7%99%D7%9F/";
 
-// Very soft, subtle depth in the page corners — decorative only.
+// Very soft depth plus one large, thin circle (echoes the "round table" feel
+// of the reference) - decorative only.
 function BackgroundGlow() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-20 overflow-hidden">
-      <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-[#EEF2FF] opacity-70 blur-3xl" />
-      <div className="absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-[#F0ECFF] opacity-60 blur-3xl" />
+      <div className="absolute -top-24 -right-24 h-80 w-80 rounded-full bg-[#EEF2FF] opacity-80 blur-3xl" />
+      <div className="absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-[#F0ECFF] opacity-70 blur-3xl" />
+      <div className="absolute top-[8%] left-1/2 h-[1100px] w-[1100px] -translate-x-1/2 rounded-full border border-[#E3E8F6]" />
+    </div>
+  );
+}
+
+// Thin gradient strip with true, benefit-led lines scrolling past.
+function Ticker() {
+  const items = ["בדיקה חינמית של דף הבית", "תוצאה תוך כדקה", "מה ה-AI מבין על העסק שלכם", "המלצות ראשונות לשיפור"];
+  const row = [...items, ...items, ...items, ...items];
+  return (
+    <div
+      aria-hidden
+      className="-mx-4 mb-6 overflow-hidden bg-[linear-gradient(90deg,#2F67FF_0%,#6D37FF_100%)] py-2 text-xs font-bold text-white"
+    >
+      <div className="marquee-track flex w-max gap-8 whitespace-nowrap">
+        {[0, 1].map((k) => (
+          <div key={k} className="flex shrink-0 gap-8">
+            {row.map((t, i) => (
+              <span key={`${k}-${i}`} className="flex items-center gap-8">
+                {t}
+                <span className="h-1 w-1 rounded-full bg-white/70" />
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 function TopBar() {
   return (
-    <div className="mx-auto mb-10 flex max-w-2xl items-center justify-between gap-3">
-      <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
-        <IconSparkle className="h-4 w-4 text-indigo-600" />
+    <div className="mx-auto mb-4 flex max-w-5xl items-center justify-between gap-3">
+      <div className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900">
         AI Visibility
+        <BrandDot className="h-2.5 w-2.5" />
       </div>
-      <div className="flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-        <IconRocket className="h-3.5 w-3.5" />
-        מוביל עסקים לצמיחה בעולם ה-AI
-      </div>
-    </div>
-  );
-}
-
-function Hero() {
-  return (
-    <div className="mb-8">
-      <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:gap-8">
-        <div className="order-2 sm:order-none">
-          <Mascot />
-        </div>
-        <div className="order-1 text-center sm:order-none sm:flex-1 sm:text-right">
-          <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight text-[#0F172A]">
-            האם ה-AI מבין מספיק טוב את העסק שלך כדי{" "}
-            <span className="bg-[linear-gradient(90deg,#3563FF_0%,#6D4CFF_100%)] bg-clip-text text-transparent">
-              להמליץ עליו?
-            </span>
-          </h1>
-        </div>
-      </div>
-      <p className="mx-auto mt-5 max-w-xl text-center font-sans text-lg font-normal leading-relaxed text-[#334155]">
-        יותר ויותר לקוחות מחפשים עסקים ושירותים באמצעות ChatGPT, Gemini ומנועי AI.
-        <br />
-        הבדיקה של דף הבית תגלה עד כמה האתר שלך מסביר ל-AI מה העסק שלכם, מה אתם מציעים ומי קהל
-        היעד.
-      </p>
     </div>
   );
 }
 
 function Mascot() {
   return (
-    <div className="relative flex h-[190px] w-[190px] shrink-0 items-center justify-center sm:h-[300px] sm:w-[300px]">
+    <div className="float-slow relative flex h-[200px] w-[200px] shrink-0 items-center justify-center sm:h-[300px] sm:w-[300px] lg:h-[380px] lg:w-[380px]">
       <div aria-hidden className="absolute inset-0 -z-10">
-        <div className="absolute -top-4 right-2 h-32 w-32 rounded-full bg-[#EEF2FF] blur-2xl sm:h-48 sm:w-48" />
-        <div className="absolute bottom-0 left-0 h-28 w-28 rounded-full bg-[#E9F2FF] blur-2xl sm:h-40 sm:w-40" />
-        <div className="absolute left-1/2 top-1/3 h-24 w-24 -translate-x-1/2 rounded-full bg-[#F0ECFF] blur-2xl sm:h-36 sm:w-36" />
+        <div className="absolute -top-4 right-2 h-40 w-40 rounded-full bg-[#EEF2FF] blur-2xl sm:h-56 sm:w-56" />
+        <div className="absolute bottom-0 left-0 h-32 w-32 rounded-full bg-[#E9F2FF] blur-2xl sm:h-48 sm:w-48" />
+        <div className="absolute left-1/2 top-1/3 h-28 w-28 -translate-x-1/2 rounded-full bg-[#F0ECFF] blur-2xl sm:h-44 sm:w-44" />
       </div>
       <Image
         src="/robot-main.png"
@@ -347,7 +450,7 @@ function Mascot() {
         width={660}
         height={660}
         priority
-        sizes="(min-width: 640px) 300px, 190px"
+        sizes="(min-width: 1024px) 380px, (min-width: 640px) 300px, 200px"
         className="relative h-full w-full object-contain"
       />
     </div>
@@ -361,95 +464,38 @@ function EngineRow() {
     { name: "Claude", src: "/logo-claude.png" },
   ];
   return (
-    <div className="mb-8 text-center">
-      <div className="flex flex-wrap items-center justify-center gap-4">
-        {engines.map((e, i) => (
-          <Fragment key={e.name}>
-            {i > 0 && <span aria-hidden className="h-6 w-px bg-[#DCE3F0]" />}
-            <Image
-              src={e.src}
-              alt={e.name}
-              width={198}
-              height={79}
-              className="h-7 w-auto object-contain sm:h-8"
-            />
-          </Fragment>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center justify-center gap-4 opacity-90">
+      {engines.map((e, i) => (
+        <Fragment key={e.name}>
+          {i > 0 && <span aria-hidden className="h-6 w-px bg-[#DCE3F0]" />}
+          <Image src={e.src} alt={e.name} width={198} height={79} className="h-6 w-auto object-contain sm:h-7" />
+        </Fragment>
+      ))}
     </div>
   );
 }
 
-function ValuePropsCard() {
-  const items: { src: string; label: string }[] = [
-    { src: "/icon-bars.png", label: "ציון ברור לדף הבית" },
-    { src: "/icon-document.png", label: "מה ה-AI מצליח להבין על העסק" },
-    { src: "/icon-lightbulb.png", label: "מה חסר והמלצות לשיפור" },
+function ValueProps() {
+  const items: { n: string; src: string; title: string; text: string }[] = [
+    { n: "01", src: "/icon-bars.png", title: "ציון ברור לדף הבית", text: "מספר אחד שמסכם עד כמה דף הבית מוכן לעידן ה-AI." },
+    { n: "02", src: "/icon-document.png", title: "מה ה-AI מבין על העסק", text: "בדיוק מה הוא הצליח להבין ממה שכתוב אצלכם, ומה נשאר לו לא ברור." },
+    { n: "03", src: "/icon-lightbulb.png", title: "מה חסר וההמלצות לשיפור", text: "הצעות ראשונות, ברורות ומעשיות, שאפשר ליישם כבר השבוע." },
   ];
   return (
-    <div className={`${CARD_CLASS} mb-6 bg-[#F0EFFD] p-6`}>
-      <p className="mb-5 text-center text-lg font-semibold text-slate-700">בבדיקה תקבלו:</p>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between sm:gap-0">
-        {items.map(({ src, label }, i) => (
-          <Fragment key={label}>
-            {i > 0 && <span aria-hidden className="hidden h-16 w-px self-center bg-[#E6EAF2] sm:block" />}
-            <div className="flex flex-1 flex-col items-center gap-2.5 text-center sm:px-3">
-              <Image src={src} alt="" width={128} height={128} className="h-14 w-14 object-contain" />
-              <span className="text-lg font-medium leading-snug text-slate-600">{label}</span>
+    <div className="grid gap-5 sm:grid-cols-3">
+      {items.map((it, i) => (
+        <Reveal key={it.n} delayMs={i * 120}>
+          <div className="h-full rounded-[28px] border border-[#E6EAF2] bg-white p-7 shadow-[0_10px_30px_rgba(20,35,90,0.06)] transition hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(60,70,200,0.14)]">
+            <div className="flex items-center justify-between">
+              <Image src={it.src} alt="" width={128} height={128} className="h-14 w-14 object-contain" />
+              <span className="text-4xl font-extrabold text-[#E3E8F6]">{it.n}</span>
             </div>
-          </Fragment>
-        ))}
-      </div>
+            <p className="mt-5 text-xl font-extrabold text-slate-900">{it.title}</p>
+            <p className="mt-2 leading-relaxed text-slate-500">{it.text}</p>
+          </div>
+        </Reveal>
+      ))}
     </div>
-  );
-}
-
-function TrustBadges() {
-  return (
-    <div className="mt-6 text-center">
-      <a
-        href="https://odesign.co.il/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-base text-[#667085] hover:text-[#5266E8] hover:underline"
-      >
-        פותח על ידי Odesign - אסטרטגיה, שיווק ודיגיטל
-      </a>
-    </div>
-  );
-}
-
-function UrlField({
-  value,
-  onChange,
-  error,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  error?: string | null;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-slate-700">
-        כתובת האתר שלך<span className="text-rose-500"> *</span>
-      </span>
-      <div className="relative">
-        <IconLink className="pointer-events-none absolute top-1/2 right-4 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          required
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="https://example.co.il"
-          className={`h-[60px] w-full rounded-[14px] border pr-11 pl-4 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 ${
-            error
-              ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500"
-              : "border-[#DCE4F2] focus:border-[#6D4CFF] focus:ring-[#6D4CFF]"
-          }`}
-        />
-      </div>
-      {error && <span className="mt-1 block text-xs text-rose-600">{error}</span>}
-    </label>
   );
 }
 
@@ -480,7 +526,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+        className="h-12 w-full rounded-2xl border border-[#DCE4F2] px-4 text-slate-900 placeholder:text-slate-400 focus:border-[#6D4CFF] focus:outline-none focus:ring-1 focus:ring-[#6D4CFF]"
       />
     </label>
   );
@@ -501,24 +547,6 @@ function IconArrowLeft({ className }: { className?: string }) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
       <line x1="19" y1="12" x2="5" y2="12" />
       <polyline points="12 19 5 12 12 5" />
-    </svg>
-  );
-}
-
-function IconSparkle({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z" />
-    </svg>
-  );
-}
-
-function IconRocket({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M4.5 16.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2c.8-.8 1-2 .5-3.5-1.5-.5-2.7-.3-3.5.5z" />
-      <path d="M12 15l-3-3a22 22 0 0 1 2-8.5C12.5 1.5 16 1 19 4s2.5 6.5.5 8.5A22 22 0 0 1 12 15z" />
-      <circle cx="15" cy="9" r="1.5" />
     </svg>
   );
 }
