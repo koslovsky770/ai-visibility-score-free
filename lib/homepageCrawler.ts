@@ -16,18 +16,45 @@ function normalizeUrl(input: string): string {
   return url;
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
+const MAX_BODY_BYTES = 2_000_000;
+
+// The timer covers the body download too (not just the headers), and the
+// body is cut at MAX_BODY_BYTES, so one huge/slow sitemap or page can never
+// eat the whole function time budget.
+async function fetchText(
+  url: string,
+  timeoutMs = FETCH_TIMEOUT_MS,
+): Promise<{ status: number; finalUrl: string; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, {
+    const res = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml,*/*" },
       redirect: "follow",
       signal: controller.signal,
     });
+    const reader = res.body?.getReader();
+    let text = "";
+    if (reader) {
+      const decoder = new TextDecoder();
+      let received = 0;
+      while (received < MAX_BODY_BYTES) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+      reader.cancel().catch(() => {});
+    }
+    return { status: res.status, finalUrl: res.url || url, text };
   } finally {
     clearTimeout(timer);
   }
+}
+
+function stripWww(host: string): string {
+  return host.toLowerCase().replace(/^www\./, "");
 }
 
 function parseRobotsTxt(raw: string): { disallowedAll: boolean; disallowedPaths: string[]; sitemapUrls: string[] } {
@@ -61,10 +88,9 @@ function parseRobotsTxt(raw: string): { disallowedAll: boolean; disallowedPaths:
 
 async function fetchRobotsTxt(origin: string) {
   try {
-    const res = await fetchWithTimeout(`${origin}/robots.txt`, 6000);
-    if (!res.ok) return { exists: false, disallowedAll: false, disallowedPaths: [], sitemapUrls: [] };
-    const raw = await res.text();
-    return { exists: true, ...parseRobotsTxt(raw) };
+    const res = await fetchText(`${origin}/robots.txt`, 4000);
+    if (res.status >= 400) return { exists: false, disallowedAll: false, disallowedPaths: [], sitemapUrls: [] };
+    return { exists: true, ...parseRobotsTxt(res.text) };
   } catch {
     return { exists: false, disallowedAll: false, disallowedPaths: [], sitemapUrls: [] };
   }
@@ -74,10 +100,9 @@ async function fetchSitemapUrls(origin: string, declaredSitemaps: string[]) {
   const candidates = declaredSitemaps.length > 0 ? declaredSitemaps : [`${origin}/sitemap.xml`];
   for (const sitemapUrl of candidates) {
     try {
-      const res = await fetchWithTimeout(sitemapUrl, 6000);
-      if (!res.ok) continue;
-      const raw = await res.text();
-      const $ = cheerio.load(raw, { xmlMode: true });
+      const res = await fetchText(sitemapUrl, 4000);
+      if (res.status >= 400) continue;
+      const $ = cheerio.load(res.text, { xmlMode: true });
       const urls: string[] = [];
       $("loc").each((_, el) => {
         const text = $(el).text().trim();
@@ -91,7 +116,7 @@ async function fetchSitemapUrls(origin: string, declaredSitemaps: string[]) {
   return { exists: false, urlCount: 0, urls: [] as string[] };
 }
 
-async function fetchAndParseHomepage(url: string, siteHostname: string): Promise<PageSnapshot> {
+async function fetchAndParseHomepage(url: string): Promise<PageSnapshot> {
   const base: Omit<PageSnapshot, "httpStatus" | "fetchError"> = {
     url,
     role: "home",
@@ -118,8 +143,12 @@ async function fetchAndParseHomepage(url: string, siteHostname: string): Promise
   };
 
   try {
-    const res = await fetchWithTimeout(url);
-    const html = await res.text();
+    const res = await fetchText(url, 8000);
+    const html = res.text;
+    // Everything below is relative to where the site actually landed after
+    // redirects (e.g. example.com -> www.example.com), not what was typed.
+    const finalUrl = res.finalUrl;
+    const siteHostname = stripWww(new URL(finalUrl).hostname);
     const $ = cheerio.load(html);
 
     const scriptBytes = $("script")
@@ -178,8 +207,8 @@ async function fetchAndParseHomepage(url: string, siteHostname: string): Promise
         return;
       }
       try {
-        const abs = new URL(href, url);
-        if (abs.hostname === siteHostname) {
+        const abs = new URL(href, finalUrl);
+        if (stripWww(abs.hostname) === siteHostname) {
           internalLinks.push({ href: abs.toString(), text });
         } else {
           externalLinks.push({ href: abs.toString(), text });
@@ -202,6 +231,7 @@ async function fetchAndParseHomepage(url: string, siteHostname: string): Promise
 
     return {
       ...base,
+      url: finalUrl,
       httpStatus: res.status,
       title: $("title").first().text().trim() || null,
       metaDescription: $('meta[name="description"]').attr("content")?.trim() || null,
@@ -253,11 +283,9 @@ export async function buildHomepageSnapshot(
   const homeUrl = normalizeUrl(inputUrl);
   const crawlWarnings: string[] = [];
   let origin: string;
-  let hostname: string;
   try {
     const parsed = new URL(homeUrl);
     origin = parsed.origin;
-    hostname = parsed.hostname;
   } catch {
     return {
       inputUrl,
@@ -273,13 +301,23 @@ export async function buildHomepageSnapshot(
     };
   }
 
-  const robotsTxt = await fetchRobotsTxt(origin);
+  // Run the three network steps at the same time instead of one after the
+  // other - sequentially they could add up to 20+ seconds before the AI
+  // analysis even started, which is what pushed slow sites past the limit.
+  const [robotsTxt, defaultSitemap, page] = await Promise.all([
+    fetchRobotsTxt(origin),
+    fetchSitemapUrls(origin, []),
+    fetchAndParseHomepage(homeUrl),
+  ]);
   if (robotsTxt.disallowedAll) {
     crawlWarnings.push("robots.txt של האתר חוסם סריקה גורפת — הבדיקה מתבססת על מידע חלקי בלבד");
   }
 
-  const sitemapXml = await fetchSitemapUrls(origin, robotsTxt.sitemapUrls);
-  const page = await fetchAndParseHomepage(homeUrl, hostname);
+  let sitemapXml = defaultSitemap;
+  const declared = robotsTxt.sitemapUrls.filter((u) => u !== `${origin}/sitemap.xml`);
+  if (!sitemapXml.exists && declared.length > 0) {
+    sitemapXml = await fetchSitemapUrls(origin, declared.slice(0, 2));
+  }
 
   if (page.fetchError || (page.httpStatus !== null && page.httpStatus >= 400)) {
     return {
@@ -300,7 +338,8 @@ export async function buildHomepageSnapshot(
   }
 
   const navLinks: DiscoveredLink[] = page.internalLinks.map((l) => ({ url: l.href, text: l.text }));
-  const byRole = mapSiteLinks(navLinks, sitemapXml.urls, homeUrl);
+  const landedUrl = page.url || homeUrl;
+  const byRole = mapSiteLinks(navLinks, sitemapXml.urls, landedUrl);
   const totalPagesFound = Object.values(byRole).reduce((s, arr) => s + arr.length, 0);
 
   const totalWords = page.wordCount;
@@ -312,7 +351,7 @@ export async function buildHomepageSnapshot(
 
   return {
     inputUrl,
-    finalUrl: homeUrl,
+    finalUrl: landedUrl,
     business,
     robotsTxt,
     sitemapXml,

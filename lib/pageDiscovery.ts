@@ -29,15 +29,25 @@ export interface DiscoveredLink {
 function isBoilerplate(link: DiscoveredLink): boolean {
   let pathname = "";
   try {
-    pathname = new URL(link.url).pathname.toLowerCase();
+    pathname = decodeUrl(new URL(link.url).pathname).toLowerCase();
   } catch {
     pathname = link.url.toLowerCase();
   }
   return BOILERPLATE_PATH_HINTS.some((hint) => pathname.includes(hint));
 }
 
+// URLs built with new URL() come out percent-encoded (Hebrew letters become
+// %D7%90...), so Hebrew keywords would never match them. Decode first.
+function decodeUrl(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}
+
 function matchesKeywords(link: DiscoveredLink, keywords: string[]): boolean {
-  const haystack = `${link.text} ${link.url}`.toLowerCase();
+  const haystack = `${link.text} ${decodeUrl(link.url)}`.toLowerCase();
   return keywords.some((k) => haystack.includes(k.toLowerCase()));
 }
 
