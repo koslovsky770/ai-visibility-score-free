@@ -133,6 +133,7 @@ export default function FullAuditUpsell({
         <p className="mt-1 text-xs text-slate-400">
           דף התשלום לא נפתח? נסו לפתוח אותו בדפדפן אחר (למשל Chrome) או בחיבור אינטרנט אחר.
         </p>
+        <p className="mt-1 text-xs text-slate-500">וואטסאפ לתמיכה: 054-7261633</p>
       </div>
     </div>
   );
