@@ -130,6 +130,9 @@ export default function FullAuditUpsell({
           כן, אני רוצה את הדוח המלא — {FULL_AUDIT_PRICE_ILS} ₪
         </a>
         <p className="mt-2 text-xs text-slate-400">תשלום חד-פעמי</p>
+        <p className="mt-1 text-xs text-slate-400">
+          דף התשלום לא נפתח? נסו לפתוח אותו בדפדפן אחר (למשל Chrome) או בחיבור אינטרנט אחר.
+        </p>
       </div>
     </div>
   );
