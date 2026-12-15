@@ -174,7 +174,7 @@ export async function runFreeLlmAnalysis(
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content: userContent }],
     output_config: {
-      effort: "low",
+      effort: "medium",
       format: zodOutputFormat(FreeLLMOutputSchema),
     },
   });
