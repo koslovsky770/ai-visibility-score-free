@@ -39,7 +39,7 @@ export default function FullAuditUpsell({
           שלכם רלוונטי לתשובה.
         </p>
         <p className="mt-3 text-sm font-semibold text-slate-800">
-          בדוח המלא נבדוק את האתר לעומק ונזהה מה מחזק את הנראות שלכם — ומה עדיין דורש שיפור.
+          בדוח המלא נבדוק את האתר לעומק ונזהה מה מחזק את הנראות שלכם — ומה עדיין דורש שיפור, כך שתוכלו לשפר את האתר שלכם בעצמכם ולהתאים אותו לקריאות במנועי AI.
         </p>
         {missingCount > 0 && (
           <p className="mt-3 text-sm text-indigo-700">
