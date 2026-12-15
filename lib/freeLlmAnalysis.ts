@@ -99,9 +99,7 @@ export async function runFreeLlmAnalysis(
     points: c.points,
   }));
 
-  // Fail fast (no silent retries) so the whole request stays inside the
-  // serverless time limit and the user gets a clear message instead.
-  const client = new Anthropic({ timeout: 48_000, maxRetries: 0 });
+  const client = new Anthropic();
 
   const userContent = JSON.stringify(
     {
