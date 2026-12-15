@@ -30,7 +30,7 @@ export interface PageSnapshot {
   footerText: string;
   wordCount: number;
   paragraphCount: number;
-  internalLinks: { href: string; text: string }[];
+  internalLinks: { href: string; text: string; context?: string }[];
   externalLinks: { href: string; text: string }[];
   contactHrefs: string[];
   images: { src: string; alt: string | null }[];

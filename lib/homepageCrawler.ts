@@ -195,7 +195,7 @@ async function fetchAndParseHomepage(url: string): Promise<PageSnapshot> {
 
     const paragraphCount = $("p").filter((_, el) => $(el).text().trim().length > 0).length;
 
-    const internalLinks: { href: string; text: string }[] = [];
+    const internalLinks: { href: string; text: string; context?: string }[] = [];
     const externalLinks: { href: string; text: string }[] = [];
     const contactHrefs: string[] = [];
     $("a[href]").each((_, el) => {
@@ -209,7 +209,17 @@ async function fetchAndParseHomepage(url: string): Promise<PageSnapshot> {
       try {
         const abs = new URL(href, finalUrl);
         if (stripWww(abs.hostname) === siteHostname) {
-          internalLinks.push({ href: abs.toString(), text });
+          // Buttons like "לפרטים נוספים" say nothing on their own. Capture the
+          // heading of the card/section they sit in (e.g. the service name)
+          // so the AI can tell what the link leads to.
+          let context: string | undefined;
+          let node = $(el).parent();
+          for (let depth = 0; depth < 4 && node.length > 0 && !context; depth++) {
+            const heading = node.find("h1, h2, h3, h4, h5, strong").first().text().trim().replace(/\s+/g, " ");
+            if (heading && heading !== text) context = heading.slice(0, 80);
+            node = node.parent();
+          }
+          internalLinks.push({ href: abs.toString(), text, context });
         } else {
           externalLinks.push({ href: abs.toString(), text });
         }

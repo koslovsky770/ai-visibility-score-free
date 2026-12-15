@@ -120,8 +120,6 @@ async function handle(req: NextRequest) {
     );
   }
 
-  const ruleResults = runFreeRuleEngine(snapshot);
-
   let llmResults;
   let businessSnapshot;
   let usage;
@@ -130,6 +128,12 @@ async function handle(req: NextRequest) {
     llmResults = llm.criteria;
     businessSnapshot = llm.businessSnapshot;
     usage = llm.usage;
+    // Merge the service pages the AI recognised (keyword matching alone
+    // misses links like "לפרטים נוספים") before the rule check runs.
+    const known = new Set(snapshot.siteMap.byRole.service.map((l) => l.url));
+    for (const l of llm.serviceLinks) {
+      if (!known.has(l.url)) snapshot.siteMap.byRole.service.push({ url: l.url, text: l.text });
+    }
   } catch (err) {
     console.error("LLM analysis failed", err);
     return NextResponse.json(
@@ -141,6 +145,7 @@ async function handle(req: NextRequest) {
     );
   }
 
+  const ruleResults = runFreeRuleEngine(snapshot);
   const report = aggregateFreeReport(snapshot, ruleResults, llmResults, businessSnapshot);
   const estimatedCostUsd = logCost({ url, model: FREE_LLM_MODEL, usage, cached: false });
 

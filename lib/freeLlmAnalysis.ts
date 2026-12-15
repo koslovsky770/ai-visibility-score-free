@@ -32,6 +32,7 @@ const BusinessSnapshotSchema = z.object({
 });
 
 const FreeLLMOutputSchema = z.object({
+  serviceLinkIds: z.array(z.number()),
   businessSnapshot: BusinessSnapshotSchema,
   criteria: z.array(CriterionResultSchema),
 });
@@ -56,7 +57,8 @@ const SYSTEM_PROMPT = `אתה מנתח מוכנות של **דף הבית בלב�
    עבור whereOperating: אם מופיעה כתובת, עיר או אזור — בין אם ב-bodyTextExcerpt ובין אם ב-footerExcerpt — זה מספיק כדי למלא את השדה עם אותו מיקום, גם אם אין הצהרה מפורשת על היקף השירות (מקומי/ארצי/אונליין). אל תחזיר null רק כי חסרה הצהרת היקף כזו — היא לא רלוונטית לעסקים רבים (למשל שירותים דיגיטליים שניתנים מרחוק).
 7. הוכחה חברתית (קריטריונים clients_or_projects_reference ו-testimonials_reference): משובים, המלצות, "מה אומרים עלינו", "לקוחות מספרים", "משובים ושיתופים", ציטוטים, צילומי מסך של הודעות או משובים של לקוחות/משתתפים — כל אלה נחשבים הוכחה על לקוחות ותוצאות, גם אם אין סעיף נפרד בשם "מקרי בוחן" או "פרויקטים". בעסקי שירות, הדרכה וסדנאות משוב של משתתפות הוא הוכחת לקוחות לגיטימית. אם בדף יש כותרת או אזור כזה — אסור להחזיר missing; החזר ok, או partial אם הוא לא כולל שמות, תוצאות או קישור לעמוד מורחב, והסבר איך לחזק.
 8. תוכן שהוא תמונה: אתה רואה טקסט בלבד ואינך רואה תמונות. אם יש כותרת של אזור כמו משובים/המלצות/גלריה/לקוחות אבל כמעט ואין טקסט תחתיה, ושמות קבצי התמונות או ה-alt (imageHints) מרמזים על תמונות — ייתכן שהתוכן מוצג כתמונות. במקרה כזה אל תכתוב שהתוכן חסר; כתוב שהאזור קיים אך התוכן שלו מוצג כתמונה ולכן לא ניתן לקרוא אותו, והמלץ להוסיף גם טקסט (ציטוט קצר מתחת לתמונה או alt מתאים), כי מנועי AI לא קוראים טקסט שבתוך תמונות.
-9. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
+9. serviceLinkIds: ברשימת candidateLinks יש קישורים פנימיים מדף הבית (id, טקסט הקישור, כותרת האזור שבו הוא נמצא, והכתובת). החזר את ה-id של כל קישור שמוביל לעמוד של שירות, מוצר, תחום פעילות, טיפול, סדנה, הרצאה או קורס שהעסק מציע — גם אם הטקסט הוא רק "לפרטים נוספים" או "קרא עוד" (במקרה כזה הכותרת והכתובת מסבירות לאן הוא מוביל), וגם אם המילה "שירות" לא מופיעה בשום מקום. אל תכלול דף הבית, אודות, צור קשר, בלוג, תקנון/פרטיות, התחברות או עגלת קניות. אם אין כאלה — מערך ריק.
+10. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
 
 function safeDecode(v: string): string {
   try {
@@ -66,7 +68,44 @@ function safeDecode(v: string): string {
   }
 }
 
-function condenseHomepageForPrompt(snapshot: HomepageSnapshot) {
+export interface CandidateLink {
+  id: number;
+  text: string;
+  context?: string;
+  path: string;
+  url: string;
+}
+
+// Distinct internal links from the homepage, numbered so the AI can answer
+// with ids (it can't invent URLs that way).
+export function buildCandidateLinks(snapshot: HomepageSnapshot): CandidateLink[] {
+  const home = snapshot.finalUrl.replace(/\/+$/, "");
+  const seen = new Set<string>();
+  const out: CandidateLink[] = [];
+  for (const l of snapshot.page.internalLinks) {
+    let u: URL;
+    try {
+      u = new URL(l.href);
+    } catch {
+      continue;
+    }
+    u.hash = "";
+    const key = u.toString().replace(/\/+$/, "");
+    if (key === home || seen.has(key) || u.pathname === "/" || /\.(pdf|jpe?g|png|gif|webp|zip)$/i.test(u.pathname)) continue;
+    seen.add(key);
+    out.push({
+      id: out.length,
+      text: l.text.slice(0, 60),
+      context: l.context,
+      path: safeDecode(u.pathname + u.search).slice(0, 100),
+      url: key,
+    });
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
+function condenseHomepageForPrompt(snapshot: HomepageSnapshot, candidates: CandidateLink[]) {
   const p = snapshot.page;
   return {
     business: snapshot.business,
@@ -87,6 +126,7 @@ function condenseHomepageForPrompt(snapshot: HomepageSnapshot) {
         .filter(Boolean),
       schemaTypesFound: p.jsonLd.map((b) => (b as Record<string, unknown>)?.["@type"]).filter(Boolean),
     },
+    candidateLinks: candidates.map(({ id, text, context, path }) => ({ id, text, context, path })),
     siteMapFoundOnHomepage: Object.fromEntries(
       Object.entries(snapshot.siteMap.byRole).map(([role, links]) => [
         role,
@@ -105,7 +145,7 @@ export interface FreeLlmUsage {
 
 export async function runFreeLlmAnalysis(
   snapshot: HomepageSnapshot,
-): Promise<{ criteria: CriterionResult[]; businessSnapshot: BusinessSnapshot; usage: FreeLlmUsage }> {
+): Promise<{ criteria: CriterionResult[]; businessSnapshot: BusinessSnapshot; usage: FreeLlmUsage; serviceLinks: { url: string; text: string }[] }> {
   const criteriaForPrompt = llmFreeCriteria().map((c) => ({
     id: c.id,
     category: c.category,
@@ -115,9 +155,10 @@ export async function runFreeLlmAnalysis(
 
   const client = new Anthropic();
 
+  const candidates = buildCandidateLinks(snapshot);
   const userContent = JSON.stringify(
     {
-      siteData: condenseHomepageForPrompt(snapshot),
+      siteData: condenseHomepageForPrompt(snapshot, candidates),
       criteriaToScore: criteriaForPrompt,
     },
     null,
@@ -150,7 +191,13 @@ export async function runFreeLlmAnalysis(
     sourceType: "content_analysis" as const,
   }));
 
+  const serviceLinks = [...new Set(parsed.serviceLinkIds)]
+    .map((id) => candidates[id])
+    .filter(Boolean)
+    .map((c) => ({ url: c.url, text: c.text || c.context || c.path }));
+
   return {
+    serviceLinks,
     criteria: criteriaResults,
     businessSnapshot: parsed.businessSnapshot,
     usage: {
