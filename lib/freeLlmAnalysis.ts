@@ -1,3 +1,4 @@
+import { schemaNodes, typesOf } from "./schema";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
@@ -126,7 +127,7 @@ function condenseHomepageForPrompt(snapshot: HomepageSnapshot, candidates: Candi
         .slice(0, 40)
         .map((i) => (i.alt && i.alt.trim() ? i.alt.trim() : safeDecode(i.src.split("/").pop() ?? "").slice(0, 60)))
         .filter(Boolean),
-      schemaTypesFound: p.jsonLd.map((b) => (b as Record<string, unknown>)?.["@type"]).filter(Boolean),
+      schemaTypesFound: [...new Set(schemaNodes(p.jsonLd).flatMap(typesOf))],
     },
     candidateLinks: candidates.map(({ id, text, context, path }) => ({ id, text, context, path })),
     siteMapFoundOnHomepage: Object.fromEntries(

@@ -96,22 +96,34 @@ async function fetchRobotsTxt(origin: string) {
   }
 }
 
+async function fetchSitemap(url: string): Promise<{ isIndex: boolean; locs: string[] } | null> {
+  try {
+    const res = await fetchText(url, 8000);
+    if (res.status >= 400) return null;
+    const $ = cheerio.load(res.text, { xmlMode: true });
+    const isIndex = $("sitemapindex").length > 0;
+    const locs = $(isIndex ? "sitemap > loc" : "url > loc")
+      .map((_, el) => $(el).text().trim())
+      .get()
+      .filter(Boolean);
+    return { isIndex, locs };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchSitemapUrls(origin: string, declaredSitemaps: string[]) {
   const candidates = declaredSitemaps.length > 0 ? declaredSitemaps : [`${origin}/sitemap.xml`];
   for (const sitemapUrl of candidates) {
-    try {
-      const res = await fetchText(sitemapUrl, 4000);
-      if (res.status >= 400) continue;
-      const $ = cheerio.load(res.text, { xmlMode: true });
-      const urls: string[] = [];
-      $("loc").each((_, el) => {
-        const text = $(el).text().trim();
-        if (text) urls.push(text);
-      });
-      if (urls.length > 0) return { exists: true, urlCount: urls.length, urls };
-    } catch {
-      continue;
-    }
+    const sitemap = await fetchSitemap(sitemapUrl);
+    if (!sitemap) continue;
+    // A sitemap index only points at other sitemaps - count the pages inside them.
+    const urls = sitemap.isIndex
+      ? (await Promise.all(sitemap.locs.slice(0, 10).map(fetchSitemap))).flatMap((child) =>
+          child && !child.isIndex ? child.locs : [],
+        )
+      : sitemap.locs;
+    if (urls.length > 0) return { exists: true, urlCount: urls.length, urls };
   }
   return { exists: false, urlCount: 0, urls: [] as string[] };
 }
@@ -143,7 +155,8 @@ async function fetchAndParseHomepage(url: string): Promise<PageSnapshot> {
   };
 
   try {
-    const res = await fetchText(url, 8000);
+    // Heavy, uncached pages can take well over 5 seconds, so allow time and retry once.
+    const res = await fetchText(url, 20_000).catch(() => fetchText(url, 20_000));
     const html = res.text;
     // Everything below is relative to where the site actually landed after
     // redirects (e.g. example.com -> www.example.com), not what was typed.
