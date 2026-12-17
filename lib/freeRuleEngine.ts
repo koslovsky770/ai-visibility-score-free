@@ -105,6 +105,19 @@ function checkLinksToRole(id: string, label: string, count: number): CriterionRe
   return result(id, "missing", `לא נמצא בדף הבית קישור ל-${label}.`);
 }
 
+// Links the AI recognised as work/projects but that are not labelled as such
+// (e.g. named only after the project) earn partial credit with a how-to-fix.
+function checkLinksToProof(labeled: number, unlabeled: number): CriterionResult {
+  if (labeled === 0 && unlabeled > 0) {
+    return result(
+      "links_to_proof",
+      "partial",
+      "נמצאו בדף הבית קישורים שנראים כמו עבודות, פרויקטים או המלצות, אבל לא מצוין במפורש שזה תיק עבודות. מומלץ להוסיף מעליהם כותרת ברורה, או קישור בתפריט, בשם \"תיק עבודות\", \"פרויקטים\" או \"המלצות\".",
+    );
+  }
+  return checkLinksToRole("links_to_proof", "המלצות או תיק עבודות", labeled);
+}
+
 function checkInternalLinksGeneral(page: PageSnapshot): CriterionResult {
   return result(
     "internal_links_general",
@@ -207,7 +220,7 @@ function checkImagesAltText(page: PageSnapshot): CriterionResult {
   );
 }
 
-export function runFreeRuleEngine(snapshot: HomepageSnapshot): CriterionResult[] {
+export function runFreeRuleEngine(snapshot: HomepageSnapshot, unlabeledProofLinks = 0): CriterionResult[] {
   const { page, siteMap } = snapshot;
   return [
     checkContactDetailsClear(page, siteMap),
@@ -222,10 +235,9 @@ export function runFreeRuleEngine(snapshot: HomepageSnapshot): CriterionResult[]
     checkLinksToRole("links_to_services", "עמודי שירותים/מוצרים", siteMap.byRole.service?.length ?? 0),
     checkLinksToRole("links_to_content", "תוכן מקצועי (בלוג/מאמרים)", siteMap.byRole.blog?.length ?? 0),
     checkLinksToRole("links_to_faq", "שאלות ותשובות", siteMap.byRole.faq?.length ?? 0),
-    checkLinksToRole(
-      "links_to_proof",
-      "המלצות או תיק עבודות",
+    checkLinksToProof(
       (siteMap.byRole.testimonials?.length ?? 0) + (siteMap.byRole.portfolio?.length ?? 0),
+      unlabeledProofLinks,
     ),
     checkInternalLinksGeneral(page),
     checkCrawlableNoLogin(snapshot),

@@ -130,11 +130,13 @@ async function handle(req: NextRequest) {
   let llmResults;
   let businessSnapshot;
   let usage;
+  let proofLinkCount = 0;
   try {
     const llm = await runFreeLlmAnalysis(snapshot);
     llmResults = llm.criteria;
     businessSnapshot = llm.businessSnapshot;
     usage = llm.usage;
+    proofLinkCount = llm.proofLinkCount;
     // Merge the service pages the AI recognised (keyword matching alone
     // misses links like "לפרטים נוספים") before the rule check runs.
     const known = new Set(snapshot.siteMap.byRole.service.map((l) => l.url));
@@ -152,7 +154,7 @@ async function handle(req: NextRequest) {
     );
   }
 
-  const ruleResults = runFreeRuleEngine(snapshot);
+  const ruleResults = runFreeRuleEngine(snapshot, proofLinkCount);
   console.log("TIMING total_before_report_ms", Date.now() - t0);
   const report = aggregateFreeReport(snapshot, ruleResults, llmResults, businessSnapshot);
   const estimatedCostUsd = logCost({ url, model: FREE_LLM_MODEL, usage, cached: false });

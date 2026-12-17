@@ -33,6 +33,7 @@ const BusinessSnapshotSchema = z.object({
 
 const FreeLLMOutputSchema = z.object({
   serviceLinkIds: z.array(z.number()),
+  proofLinkIds: z.array(z.number()),
   businessSnapshot: BusinessSnapshotSchema,
   criteria: z.array(CriterionResultSchema),
 });
@@ -58,7 +59,8 @@ const SYSTEM_PROMPT = `אתה מנתח מוכנות של **דף הבית בלב�
 7. הוכחה חברתית (קריטריונים clients_or_projects_reference ו-testimonials_reference): משובים, המלצות, "מה אומרים עלינו", "לקוחות מספרים", "משובים ושיתופים", ציטוטים, צילומי מסך של הודעות או משובים של לקוחות/משתתפים — כל אלה נחשבים הוכחה על לקוחות ותוצאות, גם אם אין סעיף נפרד בשם "מקרי בוחן" או "פרויקטים". בעסקי שירות, הדרכה וסדנאות משוב של משתתפות הוא הוכחת לקוחות לגיטימית. אם בדף יש כותרת או אזור כזה — אסור להחזיר missing; החזר ok, או partial אם הוא לא כולל שמות, תוצאות או קישור לעמוד מורחב, והסבר איך לחזק.
 8. תוכן שהוא תמונה: אתה רואה טקסט בלבד ואינך רואה תמונות. אם יש כותרת של אזור כמו משובים/המלצות/גלריה/לקוחות אבל כמעט ואין טקסט תחתיה, ושמות קבצי התמונות או ה-alt (imageHints) מרמזים על תמונות — ייתכן שהתוכן מוצג כתמונות. במקרה כזה אל תכתוב שהתוכן חסר; כתוב שהאזור קיים אך התוכן שלו מוצג כתמונה ולכן לא ניתן לקרוא אותו, והמלץ להוסיף גם טקסט (ציטוט קצר מתחת לתמונה או alt מתאים), כי מנועי AI לא קוראים טקסט שבתוך תמונות.
 9. serviceLinkIds: ברשימת candidateLinks יש קישורים פנימיים מדף הבית (id, טקסט הקישור, כותרת האזור שבו הוא נמצא, והכתובת). החזר את ה-id של כל קישור שמוביל לעמוד של שירות, מוצר, תחום פעילות, טיפול, סדנה, הרצאה או קורס שהעסק מציע — גם אם הטקסט הוא רק "לפרטים נוספים" או "קרא עוד" (במקרה כזה הכותרת והכתובת מסבירות לאן הוא מוביל), וגם אם המילה "שירות" לא מופיעה בשום מקום. אל תכלול דף הבית, אודות, צור קשר, בלוג, תקנון/פרטיות, התחברות או עגלת קניות. אם אין כאלה — מערך ריק.
-10. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
+10. proofLinkIds: מאותה רשימת candidateLinks, החזר את ה-id של כל קישור שמוביל לעבודה או לפרויקט שהעסק ביצע, לגלריית עבודות, או להמלצות/סיפורי לקוחות — גם אם הקישור נקרא בשם הפרויקט או הלקוח בלבד (למשל שם של בית כנסת, מלון או בית שעוצב) ולא מופיעות המילים "תיק עבודות". אל תכלול עמודי שירות כלליים, מאמרים, אודות או צור קשר. אם אין כאלה — מערך ריק.
+11. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
 
 function safeDecode(v: string): string {
   try {
@@ -145,7 +147,7 @@ export interface FreeLlmUsage {
 
 export async function runFreeLlmAnalysis(
   snapshot: HomepageSnapshot,
-): Promise<{ criteria: CriterionResult[]; businessSnapshot: BusinessSnapshot; usage: FreeLlmUsage; serviceLinks: { url: string; text: string }[] }> {
+): Promise<{ criteria: CriterionResult[]; businessSnapshot: BusinessSnapshot; usage: FreeLlmUsage; serviceLinks: { url: string; text: string }[]; proofLinkCount: number }> {
   const criteriaForPrompt = llmFreeCriteria().map((c) => ({
     id: c.id,
     category: c.category,
@@ -196,8 +198,11 @@ export async function runFreeLlmAnalysis(
     .filter(Boolean)
     .map((c) => ({ url: c.url, text: c.text || c.context || c.path }));
 
+  const proofLinkCount = new Set(parsed.proofLinkIds.filter((id) => candidates[id])).size;
+
   return {
     serviceLinks,
+    proofLinkCount,
     criteria: criteriaResults,
     businessSnapshot: parsed.businessSnapshot,
     usage: {
